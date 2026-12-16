@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { signIdentity } from '../server/utils/anonymousIdentity.ts'
-import { NEWS_LANGUAGES } from '../shared/news.ts'
+import { NEWS_LANGUAGE } from '../shared/news.ts'
 import { createServer, request } from 'node:http'
 import { spawn } from 'node:child_process'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -126,7 +126,7 @@ const mock_server = createServer((request, response) => {
     response.end(JSON.stringify(REQUESTS))
     return
   }
-  REQUESTS.push({ path: url.pathname, raw_url: request.url, query: Object.fromEntries(url.searchParams), tags: url.searchParams.getAll('tags'), languages: url.searchParams.getAll('languages'), exclusions: url.searchParams.getAll('exclude_ids') })
+  REQUESTS.push({ path: url.pathname, raw_url: request.url, query: Object.fromEntries(url.searchParams), tags: url.searchParams.getAll('tags'), language: url.searchParams.get('language'), exclusions: url.searchParams.getAll('exclude_ids') })
   response.setHeader('content-type', 'application/json')
   if (url.pathname === '/preview/stories' && _fail_feed) {
     response.writeHead(500).end(JSON.stringify({ message: 'Fixture temporary outage.' }))
@@ -156,7 +156,7 @@ const mock_server = createServer((request, response) => {
     response.end(JSON.stringify({ data: url.searchParams.getAll('ids').map(id => ({ id, confidence: 'high' })) }))
     return
   }
-  if (url.pathname === '/preview/stories' || url.pathname === '/articles/latest' || /^\/preview\/stories\/[^/]+\/articles?$/.test(url.pathname) || url.pathname === '/preview/stories/story-1/articles' || url.pathname === '/articles/search') {
+  if (url.pathname === '/preview/stories' || url.pathname === '/articles/latest' || /^\/preview\/stories\/[^/]+\/articles?$/.test(url.pathname) || url.pathname === '/preview/stories/story-1/articles') {
     const exclusions = new Set(url.searchParams.getAll('exclude_ids'))
     const fixture_articles = url.pathname.endsWith('/articles') && process.env.BEANS_COVERAGE_FIXTURE
       ? ARTICLES.map((article, index) => ({
@@ -396,9 +396,9 @@ try {
   const search_page = await fetchPage('/search?q=sensitive-query')
   assert.match(search_page.html, /content="noindex, follow"/)
   assert.equal(search_page.response.headers.get('cache-control'), 'private, no-store')
-  assert.equal(REQUESTS.find(request => request.path === '/articles/search' && request.query.q === 'sensitive-query')?.query.score_threshold, DEFAULT_SCORE_THRESHOLD, 'Search uses the configured score threshold')
+  assert.equal(REQUESTS.find(request => request.path === '/articles/latest' && request.query.q === 'sensitive-query')?.query.score_threshold, DEFAULT_SCORE_THRESHOLD, 'Search uses the configured score threshold')
   await fetchPage('/search?tags=startups')
-  assert.equal(REQUESTS.find(request => request.path === '/articles/search' && request.query.tags === 'startups' && !request.query.q)?.query.score_threshold, undefined, 'Tag-only search omits the score threshold')
+  assert.equal(REQUESTS.find(request => request.path === '/articles/latest' && request.query.tags === 'startups' && !request.query.q)?.query.score_threshold, undefined, 'Tag-only search omits the score threshold')
   // Node fetch can override Host; use the HTTP client to exercise the actual host middleware.
   const redirect = await new Promise((resolve, reject) => {
     const redirect_request = request(`http://127.0.0.1:${APP_PORT}/stories/story-1?utm_campaign=test`, {
@@ -444,7 +444,7 @@ try {
   const encoded_home_request = REQUESTS.find(request => request.path === '/preview/stories'
     && request.tags[0] === 'GTA 6' && request.tags[1] === 'Space News')
   assert.match(encoded_home_request?.raw_url ?? '', /[?&]tags=GTA\+6&tags=Space\+News(?:&|$)/, 'Home sends repeated tags through standard $fetch query serialization')
-  assert.deepEqual(home_request.languages, NEWS_LANGUAGES, 'English languages are repeated query keys')
+  assert.equal(home_request.language, NEWS_LANGUAGE, 'English news uses language=en')
   const default_more = await cursorFeed({ home_default: true, default_tags: default_home.default_tags, from: default_home.from, cursor: default_home.cursor })
   assert.deepEqual(default_more.default_tags, default_home.default_tags)
   assert.equal(default_more.from, default_home.from)

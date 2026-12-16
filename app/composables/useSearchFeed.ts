@@ -47,6 +47,7 @@ export function useSearchFeed() {
   const { fetchSearchArticles } = useBeansApi()
   const route = useRoute()
   const articles = ref<NewsArticle[]>([])
+  useArticleEnrichment(articles)
   const next_cursor = ref<string | null>(null)
   const loading = ref(false)
   const error_message = ref<string | null>(null)

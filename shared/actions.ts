@@ -1,5 +1,5 @@
 import type { FeedSnapshot } from '../app/types/discovery'
-import type { NewsArticle, NewsStory, NewsPage, NewsSource } from '../app/types/news'
+import type { NewsArticle, NewsStory, NewsSource } from '../app/types/news'
 
 export interface FeedInput {
   home_default?: boolean
@@ -17,11 +17,10 @@ export interface FeedInput {
 
 export interface StoryAction {
   story: NewsStory
-  coverage: NewsPage<NewsArticle>
-  related: NewsPage<NewsArticle>
-  coverage_error: string | null
-  related_error: string | null
 }
+
+export type ArticleEnrichmentInput = Pick<NewsArticle, 'id' | 'story_id'> & { source_id?: string | null }
+export type ArticleEnrichment = Pick<NewsArticle, 'confidence' | 'other_publishers'>
 
 export type StoryEnrichment = Pick<NewsStory, 'confidence' | 'other_publishers'>
 

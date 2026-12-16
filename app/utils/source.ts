@@ -47,13 +47,12 @@ export function sourceIdentity(article?: SourceArticle | null): string | undefin
     || nonEmptyValue(article?.source?.name)
 }
 
-export function sourceFaviconUrl(article?: SourceArticle | null): string | undefined {
-  return nonEmptyValue(article?.source?.favicon_url)
+export function configuredSourceFavicon(article?: SourceArticle | null): string | undefined {
+  return nonEmptyValue(article?.source?.favicon)
 }
 
 export function sourceFavicon(article?: SourceArticle | null): string | undefined {
-  return sourceFaviconUrl(article)
-    || nonEmptyValue(article?.source?.favicon)
+  return configuredSourceFavicon(article)
     || googleFavicon(article?.url || article?.source?.base_url || article?.source?.url || article?.source?.domain_name || article?.source?.domain)
 }
 

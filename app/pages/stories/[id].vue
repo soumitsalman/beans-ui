@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onScopeDispose, ref } from 'vue'
+import type { StoryEnrichment } from '#shared/actions'
 import ArticleDetailSections from '~/components/news/ArticleDetailSections.vue'
 import ArticleSnapshot from '~/components/news/ArticleSnapshot.vue'
 import type { NewsArticle } from '~/types/news'
@@ -15,19 +16,34 @@ const { data: initial_article, error: initial_error } = await useAsyncData(`stor
   return result
 })
 const article = ref<NewsArticle | null>(initial_article.value?.story ?? null)
-const coverage_articles = ref<NewsArticle[]>(initial_article.value?.coverage.data ?? [])
-const related_articles = ref<NewsArticle[]>(initial_article.value?.related.data ?? [])
+const coverage_articles = ref<NewsArticle[]>([])
+const related_articles = ref<NewsArticle[]>([])
 const coverage_cursor = ref<string | null>(null)
-const related_cursor = ref<string | null>(initial_article.value?.related.next_cursor ?? null)
+const related_cursor = ref<string | null>(null)
 const loading_article = ref(false)
 const loading_coverage = ref(false)
 const loading_related = ref(false)
 const article_error = ref<string | null>(null)
-const coverage_error = ref<string | null>(initial_article.value?.coverage_error ?? null)
-const related_error = ref<string | null>(initial_article.value?.related_error ?? null)
+const coverage_error = ref<string | null>(null)
+const related_error = ref<string | null>(null)
 const can_load_more_related = computed(() => Boolean(related_cursor.value))
 let _request_generation = 0
-let _coverage_exhausted = Boolean(initial_article.value && !initial_article.value.coverage_error)
+let _coverage_exhausted = false
+const { executeAction } = useBeansActions()
+
+function loadSecondary(): void {
+  void loadCoverage()
+  void loadRelated()
+  const generation = _request_generation
+  const id = article.value?.id
+  if (!id) return
+  void executeAction<Record<string, StoryEnrichment>>('story_enrichment', { ids: [id] }).then((result) => {
+    if (isCurrentGeneration(generation) && article.value?.id === id) Object.assign(article.value, result[id])
+  }).catch(() => {})
+}
+onScopeDispose(() => {
+  _request_generation++
+})
 
 if (initial_error.value) {
   const failure = resourceError(initial_error.value)
@@ -122,12 +138,7 @@ async function loadArticle(): Promise<void> {
     if (!isCurrentGeneration(generation)) return
     if (!result.story.id || !result.story.title) throw createError({ statusCode: 404, statusMessage: 'Story not found.' })
     article.value = result.story
-    coverage_articles.value = result.coverage.data
-    related_articles.value = result.related.data
-    related_cursor.value = result.related.next_cursor
-    coverage_error.value = result.coverage_error
-    related_error.value = result.related_error
-    _coverage_exhausted = !result.coverage_error
+    loadSecondary()
     loading_article.value = false
   } catch (error) {
     if (isCurrentGeneration(generation)) {
@@ -141,6 +152,7 @@ async function loadArticle(): Promise<void> {
 
 onMounted(() => {
   if (article.value) {
+    loadSecondary()
     trackEvent('coverage_open', { article_id: article.value.id })
   }
 })

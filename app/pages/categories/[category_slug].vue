@@ -3,12 +3,12 @@ import { computed } from 'vue'
 import ArticleSection from '~/components/news/ArticleSection.vue'
 import { findCategory } from '~/settings/categories'
 
+definePageMeta({
+  validate: route => Boolean(findCategory(String(route.params.category_slug)))
+})
+
 const route = useRoute()
 const category = computed(() => findCategory(String(route.params.category_slug)))
-
-if (!category.value) {
-  throw createError({ statusCode: 404, statusMessage: 'Unknown category.' })
-}
 
 const {
   articles,

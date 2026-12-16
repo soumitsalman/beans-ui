@@ -17,6 +17,7 @@ export function useNewsFeed(
   const { executeAction } = useBeansActions()
   const route = useRoute()
   const articles = ref<NewsArticle[]>([])
+  if (unref(source_id)) useArticleEnrichment(articles)
   const loading = ref(false)
   const error_message = ref<string | null>(null)
   const paging = ref<FeedSnapshot | null>(null)

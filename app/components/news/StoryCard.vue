@@ -6,7 +6,7 @@ import StoryHeader from '~/components/news/StoryHeader.vue'
 import ArticleShareModal from '~/components/news/ArticleShareModal.vue'
 import ArticleTrendCounts from '~/components/news/ArticleTrendCounts.vue'
 import { formatCount, formatTaxonomyLabel } from '~/utils/formatters'
-import { sourceFaviconUrl, sourceIdentity, sourceLabel } from '~/utils/source'
+import { configuredSourceFavicon, sourceIdentity, sourceLabel } from '~/utils/source'
 import { hasPositiveCount } from '~/utils/trend'
 import { withBeansShareAttribution } from '~/utils/outboundUrl'
 
@@ -200,11 +200,11 @@ function publisherHref(publisher: NewsPublisher): string | undefined {
               class="rounded-full focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-primary"
             >
               <UAvatar
-                :src="sourceFaviconUrl(publisher)"
+                :src="configuredSourceFavicon(publisher)"
                 :alt="publisherLabel(publisher)"
                 loading="lazy"
                 referrerpolicy="no-referrer"
-                @error="hideFavicon(sourceFaviconUrl(publisher))"
+                @error="hideFavicon(configuredSourceFavicon(publisher))"
               />
             </NuxtLink>
           </UTooltip>

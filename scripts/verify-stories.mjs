@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { stripTypeScriptTypes } from 'node:module'
-import { defaultScoreThreshold, NEWS_LANGUAGES } from '../shared/news.ts'
+import { defaultScoreThreshold, NEWS_LANGUAGE } from '../shared/news.ts'
 
 // Execute the actual service code with a deterministic upstream; Nuxt globals
 // and the action-schema boundary are supplied separately by the integration suite.
@@ -10,8 +10,8 @@ async function loadService(path, bindings, exports) {
     .replace(/^import .*\n/gm, '').replace(/^export /gm, '')
   return new Function(...Object.keys(bindings), `${source}\nreturn { ${exports.join(', ')} };`)(...Object.values(bindings))
 }
-const { createBeansClient, createEspressoClient } = await loadService('../server/utils/beansClient.ts', { defaultScoreThreshold, NEWS_LANGUAGES }, ['createBeansClient', 'createEspressoClient'])
-const INPUTS = Object.fromEntries(['feed', 'search', 'story', 'story_enrichment', 'source', 'coverage', 'related', 'signals'].map(name => [name, { parse: value => value, safeParse: value => ({ success: true, data: value }) }]))
+const { createBeansClient, createEspressoClient } = await loadService('../server/utils/beansClient.ts', { defaultScoreThreshold, NEWS_LANGUAGE }, ['createBeansClient', 'createEspressoClient'])
+const INPUTS = Object.fromEntries(['feed', 'search', 'story', 'article_enrichment', 'story_enrichment', 'source', 'coverage', 'related', 'signals'].map(name => [name, { parse: value => value, safeParse: value => ({ success: true, data: value }) }]))
 const CALLS = []
 const STORIES = Array.from({ length: 10 }, (_, i) => ({ id: `story-${i}`, title: `Story ${i}`, last_published_at: '2026-10-12T12:00:00Z', article_count: 245, published_at: '2000-01-01', trend: { related: 999 } }))
 let _mode = 'normal'
@@ -38,13 +38,13 @@ async function fetchApi(api, path, query = {}) {
     const size = _mode === 'batch' ? 30 : 20
     return { data: Array.from({ length: size }, (_, i) => {
       const invalid_favicon = _mode === 'invalid-favicons'
-      const favicon_url = invalid_favicon
+      const favicon = invalid_favicon
         ? i === 0 ? null : i === 1 ? '' : i > 2 && i < 8 ? `https://example.com/valid-${(i - 3) % 2}.ico` : undefined
         : `https://example.com/${i % (_mode === 'icons' ? 7 : 3)}.ico`
       return {
         id: `${story_id}-article-${i}`,
         title: `Article ${i}`,
-        source: { id: `source-${i}`, favicon_url, favicon: invalid_favicon && i === 2 ? 'https://example.com/legacy.ico' : undefined }
+        source: { id: `source-${i}`, favicon }
       }
     }), pagination: { next_cursor: 'unused' } }
   }
@@ -60,7 +60,7 @@ async function fetchApi(api, path, query = {}) {
   if (path === 'sources/source-1') return { data: { id: 'source-1', name: 'Source One' } }
   if (path === 'articles/latest') {
     if (_mode === 'content-fallback' && query.content_type) return { data: [] }
-    if (_mode === 'fallback' && (query.content_type || query.languages)) return { data: [] }
+    if (_mode === 'fallback' && (query.content_type || query.language)) return { data: [] }
     return { data: [{ id: 'source-article', title: 'Source article', story_id: 'story-0', source: { id: 'source-1' } }] }
   }
   throw new Error(`Unexpected route ${path}`)
@@ -138,7 +138,7 @@ const batch = CALLS.find(call => call.path === 'preview/confidence')
 assert.equal(batch.query.ids.length, 100)
 assert.ok(!batch.query.ids.some(id => STORIES.some(story => story.id === id)), 'Confidence uses article IDs')
 for (const call of CALLS.filter(call => call.path === 'preview/stories')) {
-  assert.deepEqual(call.query.languages, NEWS_LANGUAGES)
+  assert.equal(call.query.language, NEWS_LANGUAGE)
   assert.equal(call.query.content_type, 'news')
   assert.equal(call.query.limit, 5)
   assert.equal(call.query.sort, undefined)
@@ -178,17 +178,27 @@ assert.equal(batches.length, 2)
 assert.ok(batches[1].every(id => id.startsWith('story-4-')), 'Later batches omit stories already resolved')
 _mode = 'normal'
 CALLS.length = 0
+await execute('search', { q: 'topic', tags: ['tag'], domains: ['source.test'] })
+const search_request = CALLS.find(call => call.path === 'articles/latest')
+assert.ok(search_request, 'Search requests the latest-articles route')
+assert.equal(search_request.query.language, NEWS_LANGUAGE)
+assert.equal(search_request.query.content_type, 'news')
+assert.equal(CALLS.length, 1, 'Search returns before optional requests')
+CALLS.length = 0
 const detail = await execute('story', { id: 'story-0' })
-assert.equal(detail.story.confidence, 'high')
-assert.equal(detail.coverage.data.length, 245)
-assert.equal(detail.coverage.next_cursor, null)
+assert.equal(detail.story.confidence, undefined)
+assert.equal(CALLS.length, 1, 'Story returns only its snapshot')
+const coverage_result = await execute('coverage', { id: 'story-0' })
+assert.equal(coverage_result.data.length, 245)
+assert.equal(coverage_result.next_cursor, null)
 const coverage = CALLS.filter(call => call.path.endsWith('/articles') && call.query.limit === 100)
 assert.deepEqual(coverage.map(call => call.query.cursor), [undefined, '100', '200'])
-assert.ok(coverage.every(call => !call.query.languages && !call.query.content_type))
+assert.ok(coverage.every(call => !call.query.language && !call.query.content_type))
+const related_result = await execute('related', { id: 'story-0' })
 const related = CALLS.find(call => call.path.endsWith('/articles') && call.query.limit === 5)
-assert.deepEqual(related.query.languages, NEWS_LANGUAGES)
+assert.equal(related.query.language, NEWS_LANGUAGE)
 assert.equal(related.query.content_type, 'news')
-await execute('related', { id: 'story-0', cursor: detail.related.next_cursor })
+await execute('related', { id: 'story-0', cursor: related_result.next_cursor })
 assert.equal(CALLS.at(-1).query.cursor, '5')
 CALLS.length = 0
 _mode = 'icons'
@@ -196,7 +206,13 @@ const many_icons = await execute('story_enrichment', { ids: STORIES.slice(0, 5).
 assert.ok(Object.values(many_icons).every(story => story.other_publishers.length === 3))
 CALLS.length = 0
 const source_action = await execute('source', { id: 'source-1' })
-const source_article = source_action.feed.articles[0]
+assert.equal(CALLS.length, 2, 'Source returns metadata and articles before enrichment')
+const source_item = source_action.feed.articles[0]
+const enriched_articles = await execute('article_enrichment', { articles: [
+  { id: source_item.id, story_id: source_item.story_id, source_id: source_item.source.id },
+  { id: 'second-article', story_id: source_item.story_id, source_id: source_item.source.id }
+] })
+const source_article = enriched_articles[source_item.id]
 assert.equal(source_article.other_publishers.length, 3, 'Source article cards retain three other publishers')
 assert.ok(source_article.other_publishers.every(publisher => publisher.source.id !== 'source-1'), 'Article cards exclude their primary source')
 const source_publisher_calls = CALLS.filter(call => call.path === 'preview/stories/story-0/articles')
@@ -205,8 +221,8 @@ assert.equal(source_publisher_calls[0].query.limit, 20)
 assert.equal(source_publisher_calls[0].query.cursor, undefined)
 _mode = 'invalid-favicons'
 const invalid_icons = await execute('story_enrichment', { ids: ['story-0'] })
-assert.equal(invalid_icons['story-0'].other_publishers.length, 2, 'Missing, empty and legacy favicon fields are not avatars')
-assert.ok(invalid_icons['story-0'].other_publishers.every(publisher => publisher.source.favicon_url?.startsWith('https://example.com/valid-')))
+assert.equal(invalid_icons['story-0'].other_publishers.length, 2, 'Missing and empty favicon fields are not avatars')
+assert.ok(invalid_icons['story-0'].other_publishers.every(publisher => publisher.source.favicon?.startsWith('https://example.com/valid-')))
 _mode = 'empty'
 CALLS.length = 0
 const empty_sources = await execute('story_enrichment', { ids: STORIES.slice(0, 5).map(story => story.id) })
@@ -221,15 +237,15 @@ assert.equal(CALLS.length, 3)
 assert.ok(CALLS.every(call => call.path === 'articles/latest' && call.query.sources.length === 1 && call.query.sources[0] === 'source-1' && call.query.cursor === 'next' && call.query.limit === 5 && call.query.sort === 'recent'))
 assert.equal(CALLS[0].query.content_type, 'news')
 assert.equal(CALLS[1].query.content_type, undefined)
-assert.deepEqual(CALLS[1].query.languages, NEWS_LANGUAGES)
-assert.equal(CALLS[2].query.languages, undefined)
+assert.equal(CALLS[1].query.language, NEWS_LANGUAGE)
+assert.equal(CALLS[2].query.language, undefined)
 for (const [mode, expected_calls] of [['normal', 1], ['content-fallback', 2]]) {
   CALLS.length = 0
   _mode = mode
   await client.fetchSourceArticles('source-1', { cursor: 'next' })
   assert.equal(CALLS.length, expected_calls, 'Source fallback stops at the first non-empty response')
   assert.ok(CALLS.every(call => call.path === 'articles/latest' && call.query.sources.length === 1 && call.query.sources[0] === 'source-1' && call.query.cursor === 'next'))
-  assert.deepEqual(CALLS.at(-1).query.languages, NEWS_LANGUAGES)
+  assert.equal(CALLS.at(-1).query.language, NEWS_LANGUAGE)
 }
 CALLS.length = 0
 await client.fetchStoryPublishers('story-0')

@@ -8,7 +8,6 @@ export interface NewsSource {
   name?: string | null
   domain?: string | null
   favicon?: string | null
-  favicon_url?: string | null
 }
 
 export interface NewsTrend {
@@ -113,7 +112,7 @@ export interface BeansPageParams {
   regions?: string[]
   entities?: string[]
   content_type?: string
-  languages?: string[]
+  language?: string
   from?: string
   to?: string
 }

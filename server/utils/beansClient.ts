@@ -9,7 +9,7 @@ import type {
   NewsPage,
   NewsSource
 } from '../../app/types/news'
-import { defaultScoreThreshold, NEWS_LANGUAGES } from '#shared/news'
+import { defaultScoreThreshold, NEWS_LANGUAGE } from '#shared/news'
 
 export type ApiFetch = <T>(api: 'beans' | 'espresso', path: string, query?: ApiQuery) => Promise<T>
 
@@ -57,7 +57,7 @@ function serialiseIsoDate(value?: string): string | undefined {
 function withEnglishNews(params: BeansPageParams = {}): BeansPageParams {
   return {
     ...params,
-    languages: NEWS_LANGUAGES,
+    language: NEWS_LANGUAGE,
     content_type: 'news'
   }
 }
@@ -108,7 +108,7 @@ function toQuery(params: BeansPageParams = {}): ApiQuery {
     regions: presentList(params.regions),
     entities: presentList(params.entities),
     content_type: params.content_type,
-    languages: presentList(params.languages),
+    language: params.language,
     sort: params.sort,
     from: serialiseIsoDate(params.from),
     to: serialiseIsoDate(params.to)
@@ -179,7 +179,7 @@ export function createBeansClient(fetch_api: ApiFetch, score_threshold: unknown)
   }
 
   async function fetchSearchArticles(params: BeansPageParams = {}): Promise<NewsPage<NewsArticle>> {
-    const page = await fetchBeansPage<BeansArticle>('articles/search', withScoreThreshold({
+    const page = await fetchBeansPage<BeansArticle>('articles/latest', withScoreThreshold({
       ...params,
       ...withEnglishNews(params),
       content_type: 'news'
@@ -193,7 +193,7 @@ export function createBeansClient(fetch_api: ApiFetch, score_threshold: unknown)
 
   async function fetchStory(story_id: string): Promise<NewsStory> {
     const response = await fetch_api<ApiEnvelope<BeansStory>>('beans', `preview/stories/${story_id}`, {
-      languages: NEWS_LANGUAGES, content_type: 'news'
+      language: NEWS_LANGUAGE, content_type: 'news'
     })
     return toNewsStory(response.data ?? {})
   }
@@ -206,11 +206,11 @@ export function createBeansClient(fetch_api: ApiFetch, score_threshold: unknown)
   async function fetchStoryArticles(
     story_id: string,
     params: BeansPageParams = {},
-    filters: { include_languages?: boolean } = {}
+    filters: { include_language?: boolean } = {}
   ): Promise<NewsPage<NewsArticle>> {
     const page = await fetchBeansPage<BeansArticle>(`preview/stories/${story_id}/articles`, {
       ...params,
-      ...(filters.include_languages ? { languages: NEWS_LANGUAGES, content_type: 'news' } : {})
+      ...(filters.include_language ? { language: NEWS_LANGUAGE, content_type: 'news' } : {})
     })
 
     return {
@@ -238,7 +238,7 @@ export function createBeansClient(fetch_api: ApiFetch, score_threshold: unknown)
       page = await fetchBeansPage<BeansArticle>('articles/latest', source_params)
     }
     if (!page.data.length) {
-      source_params.languages = undefined
+      source_params.language = undefined
       page = await fetchBeansPage<BeansArticle>('articles/latest', source_params)
     }
 

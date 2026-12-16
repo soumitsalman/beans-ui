@@ -16,20 +16,14 @@ export default defineEventHandler((event) => {
   const method = event.method || 'GET'
   const response = event.node.res
 
-  console.info(JSON.stringify({
-    event: 'route_request',
-    method,
-    path,
-    timestamp: new Date().toISOString()
-  }))
-
   response.once('finish', () => {
     console.info(JSON.stringify({
       event: 'route_response',
       method,
       path,
       status_code: response.statusCode,
-      duration_ms: Date.now() - started_at
+      duration_ms: Date.now() - started_at,
+      timestamp: new Date().toISOString()
     }))
   })
 })

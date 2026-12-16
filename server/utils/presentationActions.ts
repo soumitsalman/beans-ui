@@ -1,8 +1,8 @@
 import type { H3Event } from 'h3'
 import { createError, getHeader, setHeader } from 'h3'
-import type { NewsArticle, NewsStory, NewsPage } from '../../app/types/news'
+import type { NewsArticle, NewsPage } from '../../app/types/news'
 import type { FeedSnapshot } from '../../app/types/discovery'
-import type { StoryAction, StoryEnrichment, FeedInput, SourceAction } from '#shared/actions'
+import type { StoryAction, StoryEnrichment, FeedInput, SourceAction, ArticleEnrichmentInput } from '#shared/actions'
 import { ACTION_INPUTS } from './actionInput'
 import type { ActionName } from './actionInput'
 import { createBeansClient, createEspressoClient } from './beansClient'
@@ -34,24 +34,26 @@ export function createPresentationActions(event: H3Event) {
     const espresso = createEspressoClient(fetch_api)
 
     function publisherAvatars(articles: NewsArticle[], primary_source_id?: string | null) {
-      const favicon_urls = new Set<string>()
+      const favicons = new Set<string>()
       return articles.filter((article) => {
-        const favicon_url = article.source?.favicon_url
-        if (article.source?.id === primary_source_id || favicon_url == null || favicon_url === '' || favicon_urls.has(favicon_url)) return false
-        favicon_urls.add(favicon_url)
+        const favicon = article.source?.favicon
+        if (article.source?.id === primary_source_id || favicon == null || favicon === '' || favicons.has(favicon)) return false
+        favicons.add(favicon)
         return true
       }).slice(0, MAX_PUBLISHER_AVATARS).map(article => ({ id: article.id, source: article.source, url: article.url }))
     }
 
-    async function enrichArticles(articles: NewsArticle[]): Promise<NewsArticle[]> {
-      const confidence = await espresso.fetchConfidence(articles.map(article => article.id)).catch(() => ({}))
-      return Promise.all(articles.map(async (article) => {
-        const page = article.story_id
-          ? await beans.fetchStoryPublishers(article.story_id).catch(() => null)
-          : null
-        const publishers = publisherAvatars(page?.data ?? [], article.source?.id)
-        return { ...article, confidence: (confidence as Record<string, NewsArticle['confidence']>)[article.id], other_publishers: publishers }
-      }))
+    async function enrichArticles(articles: ArticleEnrichmentInput[]) {
+      const ids = [...new Set(articles.map(article => article.story_id).filter((id): id is string => Boolean(id)))]
+      const [confidence, pages] = await Promise.all([
+        espresso.fetchConfidence(articles.map(article => article.id)).catch(() => ({})),
+        Promise.all(ids.map(async id => [id, await beans.fetchStoryPublishers(id).catch(() => null)] as const))
+      ])
+      const publishers = new Map(pages)
+      return Object.fromEntries(articles.map(article => [article.id, {
+        confidence: (confidence as Record<string, NewsArticle['confidence']>)[article.id],
+        other_publishers: publisherAvatars(publishers.get(article.story_id || '')?.data ?? [], article.source_id)
+      }]))
     }
 
     async function fetchStoryEnrichment(story_ids: string[]): Promise<Record<string, StoryEnrichment>> {
@@ -82,11 +84,6 @@ export function createPresentationActions(event: H3Event) {
       }))
     }
 
-    async function enrichStories(stories: NewsStory[]): Promise<NewsStory[]> {
-      const enrichment = await fetchStoryEnrichment(stories.map(story => story.id))
-      return stories.map(story => ({ ...story, ...enrichment[story.id] }))
-    }
-
     async function feed(input: FeedInput): Promise<FeedSnapshot> {
       const home = input.home_default === true && !input.source_id && !input.categories?.length
       const from = input.from ?? new Date(Date.now() - (home ? 3 : 7) * 86400000).toISOString().slice(0, 10)
@@ -112,7 +109,7 @@ export function createPresentationActions(event: H3Event) {
         if (input.source_id) source_cursor = page.next_cursor !== source_cursor ? page.next_cursor : null
         else cursor = page.next_cursor !== cursor ? page.next_cursor : null
         return {
-          articles: input.source_id ? await enrichArticles(articles) : articles,
+          articles,
           cursor, from, default_tags, trend_country, source_cursor, source_exhausted: !source_cursor, error_message: null
         }
       } catch {
@@ -149,7 +146,7 @@ export function createPresentationActions(event: H3Event) {
         case 'search': {
           const input = ACTION_INPUTS.search.parse(payload)
           const page = await beans.fetchSearchArticles({ ...input, limit: 5 })
-          return { ...page, data: await enrichArticles(page.data) }
+          return page
         }
         case 'source': {
           const { id } = ACTION_INPUTS.source.parse(payload)
@@ -161,31 +158,14 @@ export function createPresentationActions(event: H3Event) {
           const { id } = ACTION_INPUTS.story.parse(payload)
           const story = await beans.fetchStory(id)
           if (!story.id || !story.title) throw createError({ statusCode: 404, statusMessage: 'Story not found.' })
-          const empty: NewsPage<NewsArticle> = { data: [], next_cursor: null }
-          let coverage_error: string | null = null
-          let related_error: string | null = null
-          const [enriched, coverage_page, related] = await Promise.all([
-            enrichStories([story]),
-            story.id
-              ? coverage(story.id).catch(() => {
-                  coverage_error = 'Coverage could not be loaded right now.'
-                  return empty
-                })
-              : empty,
-            story.id
-              ? beans.fetchStoryArticles(story.id, { limit: 5 }, { include_languages: true }).catch(() => {
-                  related_error = 'Related articles could not be loaded right now.'
-                  return empty
-                })
-              : empty
-          ])
-          return { story: enriched[0]!, coverage: coverage_page, related, coverage_error, related_error } satisfies StoryAction
+          return { story } satisfies StoryAction
         }
+        case 'article_enrichment': return enrichArticles(ACTION_INPUTS.article_enrichment.parse(payload).articles)
         case 'story_enrichment': return fetchStoryEnrichment(ACTION_INPUTS.story_enrichment.parse(payload).ids)
         case 'coverage': return coverage(ACTION_INPUTS.coverage.parse(payload).id)
         case 'related': {
           const { id, cursor } = ACTION_INPUTS.related.parse(payload)
-          return beans.fetchStoryArticles(id, { limit: 5, cursor }, { include_languages: true })
+          return beans.fetchStoryArticles(id, { limit: 5, cursor }, { include_language: true })
         }
         case 'signals': return espresso.fetchSignals({ limit: 5 })
       }

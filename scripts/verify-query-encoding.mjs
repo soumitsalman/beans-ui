@@ -21,7 +21,7 @@ const { fetchPresentationApi } = new Function('createHash', 'UPSTREAM_TIMEOUT_MS
 )
 const query = {
   tags: ['GTA 6', 'Space News'],
-  languages: ['en', 'en-us'],
+  language: 'en',
   ids: ['article-1', 'article-2'],
   limit: 5,
   from: new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10)

@@ -1,5 +1,12 @@
 # Beans UI Working Log
 
+## 2026-12-16 — Primary content before secondary requests
+
+- Search/source actions return articles without enrichment; protected five-article browser enrichment deduplicates publisher requests and fetches confidence concurrently. Object identity and disposal guards reject obsolete results.
+- Story actions return snapshots; mounted pages load full Coverage, Related and enrichment independently with section retries and generation guards.
+- Removed request-start logs; completion records retain latency/status and add timestamp. Added query-preserving technology redirect and category route validation before setup.
+- Updated focused service fixtures: primary request counts, complete deferred Coverage, Related pagination and publisher deduplication pass. Typecheck passed; final build and route validation checks recorded in chat. Deferred actions retain the existing ten-per-minute quota: source/search use two actions per batch; story initial load plus three secondary actions uses four.
+
 ## 2026-10-23 — Browser-locale Google trend countries
 
 - Code snapshot at `2026-10-23T12:19:20Z`: SHA-256 `72a26026197f5e73f9b8de0872aee32a611243640434000f1c5bfb2ae1fcbc5d` (`trendCountry.ts`), `77d28d2a6200da768f1046470bf0c8196efd47db0b78862e538da4ec9ff1246b` (`googleTrends.ts`), `cfa2862289dc03c00e2c262b739c04a9e6304355507bd523ec579c926d90e365` (`presentationActions.ts`).
@@ -1125,3 +1132,13 @@ Hash inputs: 21 application files under `app/` and `server/`, plus `nuxt.config.
 
 - Home and category feed actions now return the five collection stories immediately. One deferred browser action per batch fetches publisher favicons and confidence using the existing preview story-articles and confidence routes, then updates the already rendered cards. Story detail and source/search enrichment retain their existing behavior.
 - Added a protected, five-ID enrichment action and updated story-service and production HTTP regression coverage. Focused lint, typecheck, build and those checks pass. A local fixture browser showed home/category icons and confidence after hydration and five more cards after More; client paint timing was not measured. Verification details are in VERIFICATIONS.md.
+
+
+## 2026-12-16 — Beans query and favicon contract update
+
+- Follow-up runtime repair: reproduced HTTP 500 on `/search` caused by missing installed `fast-xml-parser`. Restored all declared dependencies with `pnpm install --frozen-lockfile` (no manifest or lockfile changes). `/search` now returns HTTP 200; full Nuxt typecheck and story-service fixtures pass.
+
+- Replaced the repeated `languages` filter and locale list with the scalar `language=en` news filter across Beans story, source, search, and related requests. Source fallback now removes `language` only after its content-type fallback is empty.
+- Changed `/search` data retrieval from `/articles/search` to `/articles/latest`, while retaining the existing `q`, normalized tags, source-domain, score-threshold, pagination, and enrichment behavior.
+- Replaced the retired `source.favicon_url` field with `source.favicon` in typed data, configured publisher avatars, and shared source-favicon helpers. Configured favicons still precede the existing Google and system-icon fallbacks where those fallbacks apply.
+- Updated data/design/verification contracts and focused fixtures. Focused ESLint, query-encoding and story-service fixtures, and the production build pass (with the existing Browserslist and sourcemap warnings). Nuxt typecheck is blocked by existing unresolved `fast-xml-parser` and `negotiator` modules. The discovery fixture starts after analytics succeeds but currently fails its existing temporary-story Retry assertion because the server returns lowercase `retry` in a request-protection 503 response.

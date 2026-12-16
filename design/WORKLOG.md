@@ -1,5 +1,11 @@
 # Beans UI Working Log
 
+## 2026-12-16 — Category index mapping matches updated classification list
+
+- Replaced the category index mapping in `app/settings/categories.ts` (and its mirror in `DESIGN.md` Category Map) with exactly the 24 categories from `pycoffeemaker/factory/classifications.yaml`, converted from Title Case to snake_case (e.g. `Artificial Intelligence` → `artificial_intelligence`, `Economics, Accounting and Finance` → `economics_accounting_and_finance`).
+- Removed the 121 legacy fine-grained `category_values` that the updated backend classifier no longer emits. Existing group slugs, labels, and placement are preserved (e.g. `civil_rights_migration_and_society` stays under Culture & Lifestyle, `education_and_humanities` under World & Politics), so category routes, sitemap, and `llms.txt` are unchanged. Group descriptions were trimmed to the canonical contents.
+- Failure mode accepted: articles still carrying only legacy labels no longer match category feeds. Verification: scripted check that the mapping equals the YAML-derived snake_case list (24 unique values, no duplicates, no extras), focused lint and typecheck.
+
 ## 2026-12-16 — Primary content before secondary requests
 
 - Search/source actions return articles without enrichment; protected five-article browser enrichment deduplicates publisher requests and fetches confidence concurrently. Object identity and disposal guards reject obsolete results.
